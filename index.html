@@ -940,19 +940,51 @@
 
   document.querySelectorAll('.pillar').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      var target = document.getElementById(btn.getAttribute('data-view'));
+      var targetId = btn.getAttribute('data-view');
+      var target = document.getElementById(targetId);
       hub.classList.add('hidden');
       dives.forEach(function (d) { d.classList.remove('active'); });
       target.classList.add('active');
       window.scrollTo(0, 0);
+      // Push state so back button works on mobile
+      history.pushState({ view: targetId }, '', '#' + targetId);
     });
   });
+
+  // Reusable: animate pillar skill bars from 0 → target
+  var pillarPanel = document.getElementById('pillarPanel');
+  function animatePillarBars() {
+    if (!pillarPanel) return;
+    pillarPanel.querySelectorAll('.bar-fill').forEach(function (f) { f.style.width = '0%'; });
+    setTimeout(function () {
+      pillarPanel.querySelectorAll('.bar-fill').forEach(function (f, i) {
+        setTimeout(function () { f.style.width = f.dataset.width + '%'; }, i * 200);
+      });
+    }, 200);
+  }
 
   function showHub() {
     dives.forEach(function (d) { d.classList.remove('active'); });
     hub.classList.remove('hidden');
     window.scrollTo(0, 0);
+    // Reset URL and reload for a clean hub state (prevents stale UI)
+    history.replaceState(null, '', '#');
+    location.reload();
   }
+
+  // Handle browser back/forward buttons (Android native back included)
+  window.addEventListener('popstate', function (e) {
+    if (e.state && e.state.view) {
+      // Forward: show the pillar view
+      hub.classList.add('hidden');
+      dives.forEach(function (d) { d.classList.remove('active'); });
+      document.getElementById(e.state.view).classList.add('active');
+      window.scrollTo(0, 0);
+    } else {
+      // Back (Android / explicit button): reload to get a clean hub
+      showHub();
+    }
+  });
 
   // Keyboard: Escape returns to hub
   document.addEventListener('keydown', function (e) {
@@ -967,16 +999,14 @@
   }, { threshold: .1 });
   document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el); });
 
-  // Skill bars animate when visible (di dalam kartu pillar)
-  var pillarPanel = document.getElementById('pillarPanel');
+  // Skill bars animate when visible (di dalam kartu pillar) — auto-trigger on first load
   if (pillarPanel) {
+    // Force all bars to 0% immediately so CSS transition has a starting point
+    pillarPanel.querySelectorAll('.bar-fill').forEach(function (f) { f.style.width = '0%'; });
     var barObserver = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (e.isIntersecting) {
-          pillarPanel.querySelectorAll('.bar-fill').forEach(function (f, i) {
-            setTimeout(function () { f.style.width = f.dataset.width + '%'; }, i * 150);
-          });
-          barObserver.unobserve(pillarPanel);
+          animatePillarBars();
         }
       });
     }, { threshold: .2 });
@@ -987,12 +1017,18 @@
   var mfgView = document.getElementById('mfgView');
   if (mfgView) {
     var ringNum = document.getElementById('ringNum');
+    // Force all mfg bars to 0 so browser paints initial state
+    mfgView.querySelectorAll('.bar-fill').forEach(function (f) { f.style.width = '0%'; });
     var mfgObs = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
         if (!e.isIntersecting) return;
         var t = e.target;
         if (t.classList.contains('bar-fill')) {
-          t.style.width = t.dataset.width + '%';
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              t.style.width = t.dataset.width + '%';
+            });
+          });
         } else if (t.classList.contains('ring-fg')) {
           t.style.strokeDashoffset = t.dataset.offset;
           if (ringNum) {
